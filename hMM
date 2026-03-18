@@ -1,0 +1,152 @@
+
+#publis icin:
+####baska - burda AS yi gradual aliyor
+# install.packages("depmixS4")
+# install.packages("ggplot2")
+
+library(depmixS4)
+library(ggplot2)
+
+set.seed(1)
+
+# -----------------------
+# 1) STATE (latent truth - sadece simülasyon için)
+# -----------------------
+state <- sample(1:3, 200, replace=TRUE)
+
+# -----------------------
+# 2) Biyolojik mantıkla veri üretimi
+# -----------------------
+WDHD1_AS <- ifelse(state==1, rbinom(200,1,0.3),
+                   ifelse(state==2, rbinom(200,1,0.7),
+                          rbinom(200,1,0.95)))
+
+Expression <- ifelse(state==1, rbinom(200,1,0.2),
+                     ifelse(state==2, rbinom(200,1,0.5),
+                            rbinom(200,1,0.8)))
+
+Immune <- ifelse(state==1, rbinom(200,1,0.1),
+                 ifelse(state==2, rbinom(200,1,0.3),
+                        rbinom(200,1,0.7)))
+
+data <- data.frame(WDHD1_AS, Expression, Immune)
+
+# -----------------------
+# 3) HMM MODEL (state'i bilmeden öğreniyor)
+# -----------------------
+mod <- depmix(
+  list(WDHD1_AS ~ 1,
+       Expression ~ 1,
+       Immune ~ 1),
+  data = data,
+  nstates = 3,
+  family = list(binomial(), binomial(), binomial())
+)
+
+fit <- fit(mod)
+
+# -----------------------
+# 4) STATE TAHMİNİ
+# -----------------------
+states <- posterior(fit)
+df <- cbind(data, states)
+
+# -----------------------
+# 5) SCATTER PLOT
+# -----------------------
+p1 <- ggplot(df, aes(x = Expression, y = Immune, color = factor(state))) +
+  geom_jitter(width = 0.1, height = 0.1, size = 2) +
+  labs(title = "Latent States (HMM)", color = "State") +
+  theme_minimal()
+
+print(p1)
+
+# -----------------------
+# 6) AS FREQUENCY PLOT (EN ÖNEMLİ)
+# -----------------------
+as_rate <- aggregate(WDHD1_AS ~ state, data = df, mean)
+
+p2 <- ggplot(as_rate, aes(x = factor(state), y = WDHD1_AS, fill = factor(state))) +
+  geom_bar(stat = "identity") +
+  labs(title = "WDHD1 AS Frequency per State",
+       x = "State", y = "AS frequency") +
+  theme_minimal()
+
+print(p2)
+
+##burda ASyi gradual almiyor normalde yok aliyor
+# install.packages("depmixS4")
+# install.packages("ggplot2")
+
+library(depmixS4)
+library(ggplot2)
+
+set.seed(1)
+
+# -----------------------
+# 1) LATENT STATE (sadece simülasyon için)
+# -----------------------
+state <- sample(1:3, 200, replace=TRUE)
+
+# -----------------------
+# 2) BİYOLOJİK MANTIK
+# NORMAL: AS yok
+# EARLY: AS başlıyor
+# TUMOR: AS yüksek
+# -----------------------
+WDHD1_AS <- ifelse(state==1, rbinom(200,1,0.01),
+                   ifelse(state==2, rbinom(200,1,0.4),
+                          rbinom(200,1,0.9)))
+
+Expression <- ifelse(state==1, rbinom(200,1,0.2),
+                     ifelse(state==2, rbinom(200,1,0.5),
+                            rbinom(200,1,0.8)))
+
+Immune <- ifelse(state==1, rbinom(200,1,0.1),
+                 ifelse(state==2, rbinom(200,1,0.3),
+                        rbinom(200,1,0.7)))
+
+data <- data.frame(WDHD1_AS, Expression, Immune)
+
+# -----------------------
+# 3) HMM MODEL
+# -----------------------
+mod <- depmix(
+  list(WDHD1_AS ~ 1,
+       Expression ~ 1,
+       Immune ~ 1),
+  data = data,
+  nstates = 3,
+  family = list(binomial(), binomial(), binomial())
+)
+
+fit <- fit(mod)
+
+# -----------------------
+# 4) STATE TAHMİNİ
+# -----------------------
+states <- posterior(fit)
+df <- cbind(data, states)
+
+# -----------------------
+# 5) LATENT STATE SCATTER (GÖRSEL 1)
+# -----------------------
+p1 <- ggplot(df, aes(x = Expression, y = Immune, color = factor(state))) +
+  geom_jitter(width = 0.1, height = 0.1, size = 2) +
+  labs(title = "Latent States (HMM)", color = "State") +
+  theme_minimal()
+
+print(p1)
+
+# -----------------------
+# 6) AS FREQUENCY (GÖRSEL 2)
+# -----------------------
+as_rate <- aggregate(WDHD1_AS ~ state, data = df, mean)
+
+p2 <- ggplot(as_rate, aes(x = factor(state), y = WDHD1_AS, fill = factor(state))) +
+  geom_bar(stat = "identity") +
+  labs(title = "WDHD1 AS Frequency per State",
+       x = "State", y = "AS frequency") +
+  theme_minimal()
+
+print(p2)
