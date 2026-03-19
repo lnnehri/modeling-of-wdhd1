@@ -1,0 +1,325 @@
+
+> library(dplyr)
+> library(igraph)
+> 
+  > interactions <- read.delim(
+    +     "/Users/lemannur/Downloads/string_interactions (2).tsv",
+    +     check.names = FALSE
+    + )
+  > 
+    > annotations <- read.delim(
+      +     "/Users/lemannur/Downloads/string_functional_annotations.tsv"
+      + )
+    > grep("WDHD1", interactions$`#node1`, value=TRUE)
+    [1] "WDHD1" "WDHD1"
+    > grep("WDHD1", interactions$node2, value=TRUE)
+    [1] "WDHD1" "WDHD1"
+    > wdhd1_edges <- interactions %>%
+      +     filter(`#node1` == "WDHD1" | node2 == "WDHD1") %>%
+      +     filter(combined_score > 0.7) %>%   # ❗ önemli
+      +     select(from = `#node1`, to = node2, weight = combined_score)
+    Error in select(., from = `#node1`, to = node2, weight = combined_score) : 
+      unused arguments (from = `#node1`, to = node2, weight = combined_score)
+    
+    > wdhd1_edges <- interactions %>%
+      +     filter(`#node1` == "WDHD1" | node2 == "WDHD1") %>%
+      +     filter(combined_score > 0.7) %>%
+      +     dplyr::select(`#node1`, node2, combined_score)
+    > colnames(wdhd1_edges) <- c("from", "to", "weight")
+    > g <- graph_from_data_frame(wdhd1_edges, directed = FALSE)
+    > 
+      > rw <- random_walk(g, start = "WDHD1", steps = 10000)
+    visits <- table(rw)
+    visits <- as.data.frame(visits)
+    colnames(visits) <- c("gene", "score")
+    
+    # normalize (çok önemli)
+    visits$score <- visits$score / sum(visits$score)
+    
+    head(visits)visits <- table(rw)
+    visits <- as.data.frame(visits)
+    colnames(visits) <- c("gene", "score")
+    
+    # normalize (çok önemli)
+    visits$score <- visits$score / sum(visits$score)
+    
+    head(visits)
+    visits <- visits %>% arrange(desc(score))
+    
+    head(visits, 10)
+    colnames(annotations)
+    result <- visits %>%
+      left_join(annotations, by = c("gene" = "preferred_name"))
+    head(annotations)
+    result <- visits %>%
+      left_join(annotations, by = c("gene" = "X.node"))
+    go_summary <- result %>%
+      group_by(term.description) %>%
+      summarise(score = sum(score, na.rm = TRUE)) %>%
+      arrange(desc(score))
+    
+    head(go_summary, 10)
+   
+
+    #ustteki olmadi simdi yenisi
+    library(readr)
+    library(dplyr)
+    library(stringr)
+    
+    # 1) Dosya yolu
+    file <- "/Users/lemannur/Downloads/string_functional_annotations.tsv"
+    
+    # 2) Oku
+    df <- read_tsv(file)
+    
+    # 3) Annotation → module mapping
+    df_grouped <- df %>%
+      dplyr::mutate(module = dplyr::case_when(
+        str_detect(tolower(`term description`), "immune|defense|macrophage") ~ "Immune",
+        str_detect(tolower(`term description`), "adhesion|ecm|extracellular") ~ "Adhesion_ECM",
+        str_detect(tolower(`term description`), "transcription|rna|chromatin") ~ "Transcription",
+        str_detect(tolower(`term description`), "cell cycle|mitosis|dna replication") ~ "Cell_Cycle",
+        str_detect(tolower(`term description`), "signal|pathway") ~ "Signaling",
+        TRUE ~ "Other"
+      ))
+    
+    # 4) Module dağılımı
+    df_grouped %>% dplyr::count(module)
+    
+    # 5) Gene → module mapping
+    gene_module <- df_grouped %>%
+      dplyr::select(`#node`, module) %>%
+      dplyr::distinct()
+    
+    # 6) Kaydet
+    write.csv(gene_module,
+              "/Users/lemannur/Downloads/gene_module_mapping.csv",
+              row.names = FALSE)
+    colnames(gene_module)[1] <- "gene"
+    head(gene_module)
+    # en sik gecen modulu aliyoruz
+    library(dplyr)
+    
+    gene_module_clean <- gene_module %>%
+      group_by(gene, module) %>%
+      summarise(n = n(), .groups = "drop") %>%
+      group_by(gene) %>%
+      slice_max(n, n = 1) %>%
+      ungroup() %>%
+      dplyr::select(gene, module)
+    #interaction aliyorum
+    library(readr)
+    library(dplyr)
+    
+    file_int <- "/Users/lemannur/Downloads/string_interactions (2).tsv"
+    df_int <- read_tsv(file_int)
+    colnames(df_int)
+    head(df_int)
+    wdhd1_edges <- df_int %>%
+      filter(`#node1` == "WDHD1" | node2 == "WDHD1")
+    wdhd1_genes <- unique(c(
+      wdhd1_edges$`#node1`,
+      wdhd1_edges$node2
+    ))
+    
+    wdhd1_genes <- wdhd1_genes[wdhd1_genes != "WDHD1"]
+    length(wdhd1_genes)
+    head(wdhd1_genes)
+    second_edges <- df_int %>%
+      filter(`#node1` %in% wdhd1_genes | node2 %in% wdhd1_genes)
+    second_genes <- unique(c(
+      second_edges$`#node1`,
+      second_edges$node2
+    ))
+    
+    # WDHD1'i de ekle
+    network_genes <- unique(c("WDHD1", wdhd1_genes, second_genes))
+    length(network_genes)
+    head(network_genes)
+    gene_module_net <- gene_module_clean %>%
+      filter(gene %in% network_genes)
+    gene_module_net %>% count(module)
+    network_modules <- unique(gene_module_net$module)
+    network_modules
+    module_state <- data.frame(
+      module = network_modules,
+      active = 1   # WDHD1 splicing var senaryosu
+    )
+    #bayes
+    library(bnlearn)
+    nodes <- c("WDHD1_splicing", "HMG_latent", "DNA_binding", network_modules)
+    edges <- data.frame(
+      from = c(
+        "WDHD1_splicing",
+        "HMG_latent",
+        "DNA_binding",
+        rep("DNA_binding", length(network_modules))
+      ),
+      to = c(
+        "HMG_latent",
+        "DNA_binding",
+        network_modules[1],
+        network_modules
+      )
+    )
+    bn <- empty.graph(nodes)
+    arcs(bn) <- as.matrix(edges)
+    plot(bn)
+    #dummy data
+    set.seed(1)
+    
+    n <- 100
+    
+    data_bn <- data.frame(
+      WDHD1_splicing = sample(c(0,1), n, replace = TRUE),
+      HMG_latent = sample(c(0,1), n, replace = TRUE),
+      DNA_binding = sample(c(0,1), n, replace = TRUE)
+    )
+    
+    for (m in network_modules) {
+      data_bn[[m]] <- sample(c(0,1), n, replace = TRUE)
+    }
+    fit <- bn.fit(bn, data_bn)
+    fit
+    #tekrar fit yukaridaki anlamsiz
+    data_bn[] <- lapply(data_bn, factor)
+    #inference
+    #random model, sonuclar anlamsiz, bu data driven degil
+    cpquery(fit,
+            event = (Immune == "1"),
+            evidence = (WDHD1_splicing == "1"))
+    
+    cpquery(fit,
+            event = (Immune == "1"),
+            evidence = (WDHD1_splicing == "0"))
+    for (m in network_modules) {
+      cat(m, "\n")
+      print(cpquery(fit,
+                    event = (get(m) == "1"),
+                    evidence = (WDHD1_splicing == "1")))
+      print(cpquery(fit,
+                    event = (get(m) == "1"),
+                    evidence = (WDHD1_splicing == "0")))
+      cat("\n")
+    }
+    fit <- bn.fit(bn, data_bn, method = "bayes")
+    
+    ## ben ogrettigim model sonuclari
+    data_bn <- data.frame(
+      WDHD1_splicing = sample(c(0,1), n, replace = TRUE)
+    )
+    
+    data_bn$HMG_latent <- data_bn$WDHD1_splicing
+    data_bn$DNA_binding <- data_bn$HMG_latent
+    
+    for (m in network_modules) {
+      data_bn[[m]] <- data_bn$DNA_binding
+    }
+    
+    data_bn[] <- lapply(data_bn, factor)
+    #tekrar fit
+    fit <- bn.fit(bn, data_bn, method = "bayes")
+    #tekrar inference
+    for (m in network_modules) {
+      cat(m, "\n")
+      
+      print(cpquery(fit,
+                    event = (get(m) == "1"),
+                    evidence = (WDHD1_splicing == "1")))
+      
+      print(cpquery(fit,
+                    event = (get(m) == "1"),
+                    evidence = (WDHD1_splicing == "0")))
+      
+      cat("\n")
+    }
+    
+    #simdi guncelleme latent stage ekliyorum
+    nodes <- c("Latent_state", "WDHD1_splicing", network_modules)
+    #edgeelri degisityorum
+    edges <- data.frame(
+      from = c(
+        rep("Latent_state", 1 + length(network_modules))
+      ),
+      to = c(
+        "WDHD1_splicing",
+        network_modules
+      )
+    )
+    #network yapiyorum
+    bn <- empty.graph(nodes)
+    arcs(bn) <- as.matrix(edges)
+    plot(bn)
+    set.seed(1)
+    n <- 100
+    
+    data_bn <- data.frame(
+      Latent_state = sample(c(0,1), n, replace = TRUE)
+    )
+    
+    # WDHD1 = indicator
+    data_bn$WDHD1_splicing <- data_bn$Latent_state
+    
+    # modules = latent driven
+    for (m in network_modules) {
+      data_bn[[m]] <- data_bn$Latent_state
+    }
+    
+    # factor yap
+    data_bn[] <- lapply(data_bn, factor)
+    fit <- bn.fit(bn, data_bn, method = "bayes")
+    #test
+    for (m in network_modules) {
+      cat(m, "\n")
+      
+      print(cpquery(fit,
+                    event = (get(m) == "1"),
+                    evidence = (WDHD1_splicing == "1")))
+      
+      print(cpquery(fit,
+                    event = (get(m) == "1"),
+                    evidence = (WDHD1_splicing == "0")))
+      
+      cat("\n")
+    }
+    #simdi de noisy indicator yapiyoruz
+    latent_num <- as.numeric(as.character(data_bn$Latent_state))
+    data_bn$WDHD1_splicing <- ifelse(
+      runif(n) < 0.8,   # %80 doğru ölçüm
+      data_bn$Latent_state,
+      1 - data_bn$Latent_state
+    )
+    data_bn$WDHD1_splicing <- as.factor(data_bn$WDHD1_splicing)
+    fit <- bn.fit(bn, data_bn, method = "bayes")
+    #inference
+    for (m in network_modules) {
+      cat(m, "\n")
+      
+      print(cpquery(fit,
+                    event = (get(m) == "1"),
+                    evidence = (WDHD1_splicing == "1")))
+      
+      print(cpquery(fit,
+                    event = (get(m) == "1"),
+                    evidence = (WDHD1_splicing == "0")))
+      
+      cat("\n")
+    }
+    
+    ###bitti
+    install.packages("igraph")
+    install.packages("ggraph")
+    install.packages("tidygraph")
+    
+    library(igraph)
+    library(ggraph)
+    library(tidygraph)
+    edges_df <- as.data.frame(arcs(bn))
+    colnames(edges_df) <- c("from", "to")
+    g <- graph_from_data_frame(edges_df)
+    ggraph(g, layout = "tree") +
+      geom_edge_link(arrow = arrow(length = unit(4, 'mm'))) +
+      geom_node_point(size = 5, color = "steelblue") +
+      geom_node_text(aes(label = name), vjust = -1) +
+      theme_void()
+    
